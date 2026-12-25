@@ -7,7 +7,7 @@ const opt=(v,n,s)=>'<option value="'+esc(v)+'" '+(String(s)===String(v)?'selecte
 const vol=['全部学科','生物化学与分子生物学','生理学','免疫系统'],modes=['知识点速记','重难点收藏','随机抽背','原创题','导入题','错题本','题库管理'],short=['速记','收藏','抽背','原创题','导入题','错题本','管理'],icons=['book','star','shuffle','pen','imp','err','gear'];
 const key='med-recall.v1',packKey=key+'.materials',letters='ABCDEFGH',fresh=()=>({marked:{},saved:{},mistakes:{},seen:{},stats:{},custom:[],overrides:{},last:{},total:0,correct:0});
 let state=fresh(),pack=window.materials,warning=false;
-try{Object.assign(state,JSON.parse(localStorage.getItem(key)||'{}'));pack=JSON.parse(localStorage.getItem(packKey)||'null')||pack}catch{warning=true}
+try{Object.assign(state,JSON.parse(localStorage.getItem(key)||'{}'));if(!pack.full)pack=JSON.parse(localStorage.getItem(packKey)||'null')||pack}catch{warning=true}
 let mode=0,v=0,c=-1,unit='',term='',type='all',statusFilter='',deck=[],pos=0,flipped=false,pick=-1,random=false,all=[],bank=[],pageSize=8,toastTimer,lastSearch='',pdfs={},turn=0;
 const cardName=x=>x.q||x.t+' · '+(x.slide?'第 '+x.slide+' 页':'讲义 '+(x.page-160));
 const str=x=>String(x??'').normalize('NFKC').toLowerCase().replace(/\s/g,'');
@@ -16,7 +16,7 @@ function msg(s){clearTimeout(toastTimer);$('notice').textContent=s;toastTimer=se
 function save(){try{localStorage.setItem(key,JSON.stringify(state));warning=false;return true}catch{warning=true;msg('浏览器未能保存，请先导出备份。');return false}}
 function data(){
  bank=[...original,...pack.imported,...extraBank.map(x=>({...x,kind:'imp'})),...state.custom].map(x=>({...state.overrides[x.id]||x}));
- all=bank.concat(pack.pages);for(let x of all)x.search=str([catalog[x.c].n,x.unit,x.t,x.q,x.e,x.hint,...(x.o||[])].join(' '));
+ buildCards();
 }
 function helix(){
  let a='',b='',r='';for(let i=0;i<72;i++){let u=i*.132, x=i*6,y=85+Math.sin(u)*55,z=170-y,k=4+Math.cos(u)*2;
@@ -33,7 +33,7 @@ function side(){
 }
 function base(){
  let a=mode===1?all.filter(x=>state.saved[x.id]):mode===5?bank.filter(x=>state.mistakes[x.id]):mode===3?bank.filter(x=>x.kind==='orig'):mode===4?bank.filter(x=>x.kind==='imp'):mode===6?bank:all;
- if(type==='bank')a=a.filter(x=>x.o);if(type==='page')a=a.filter(x=>!x.o);
+ if(type!=='all')a=a.filter(x=>(x.tag||'bank')===type);
  if(v)a=a.filter(x=>catalog[x.c].v===v);if(c!==-1)a=a.filter(x=>x.c===c);
  return a
 }
@@ -43,7 +43,7 @@ function filters(){
  if(!topics.includes(unit))unit='';
  $('heading').innerHTML='<h1>'+modes[mode]+'</h1>'+btn('progress','学习进度','list','link');
  $('filters').innerHTML='<select id="v" aria-label="学科">'+vol.map((x,i)=>opt(i,x,v)).join('')+'</select><select id="c" aria-label="章节">'+opt(-1,'全部章节',c)+chapters+'</select><select id="unit" aria-label="专栏">'+opt('','全部专栏',unit)+topics.map(x=>opt(x,x,unit)).join('')+'</select>'+
- (mode<=2?'<select aria-label="内容" id="type">'+opt('all','全部内容',type)+opt('bank','核心卡片',type)+opt('page','课件逐页',type)+'</select>':'')+
+ (mode<=2?'<select aria-label="内容" id="type">'+opt('all','全部内容',type)+opt('recall','知识问答',type)+(pack.edition===2?opt('point','原句填空',type):'')+opt('bank','选择题卡',type)+opt('page',pack.full?'课件逐页':'小节索引',type)+'</select>':'')+
  (mode!==6?'<select aria-label="状态" id="statusFilter">'+opt('','全部状态',statusFilter)+opt('todo','未掌握',statusFilter)+opt('done','已掌握',statusFilter)+'</select>'+btn('random',random?'重新打乱':'随机抽取','shuffle','push '+(random?'on':'')):'')
 }
 function reset(restore=false){
@@ -52,10 +52,10 @@ function reset(restore=false){
 }
 function change(i){mode=i;type='all';unit='';term='';$('search').value='';statusFilter='';random=i===2;reset(true);window.scrollTo(0,0)}
 function move(n){if(!deck.length)return;pos=(n+deck.length)%deck.length;flipped=false;pick=-1;state.last[mode]=deck[pos].id;save();draw();if(innerWidth<961&&$('panel').getBoundingClientRect().top<0)$('panel').scrollIntoView()}
-function info(x){return '<span class="tag">'+esc(catalog[x.c].n)+'</span><small>'+esc(x.unit||x.t)+'</small>'}
+function info(x){return '<span class="tag">'+esc(catalog[x.c].n)+'</span><small>'+esc(x.tag==='point'?x.t:x.unit||x.t)+'</small>'}
 function draw(flip=false){
  side();let x=deck[pos];const p=$('panel');if(mode===6)return manage();
- if(!x){p.innerHTML='<div class="empty box"><h2>'+(['没有匹配的内容','暂时没有收藏','没有可抽背的内容','没有匹配的原创题','当前范围没有导入题','当前范围没有错题'][mode])+'</h2><p>'+(['可切换章节或导入本机课件包。','点击卡片或题目右上角的星标，集中复习重难点。','试试其他专栏，或清除筛选。','清除筛选后可以跨章节练习。','可在题库管理中新增或批量导入题目。','答错的题会自动收录，重做后可手动移出。'][mode])+'</p>'+(mode===4&&!pack.full?btn('loadpack','载入本机课件包')+' ':'')+btn('clear','清除筛选')+' '+btn('mode:'+(mode===4?6:mode===5?3:0),mode===4?'管理题库':mode===5?'练习原创题':'去速记','','primary')+'</div>';return}
+ if(!x){p.innerHTML=quickNav()+'<div class="empty box"><h2>'+(['没有匹配的内容','暂时没有收藏','没有可抽背的内容','没有匹配的原创题','当前范围没有导入题','当前范围没有错题'][mode])+'</h2><p>'+(['可切换章节或导入本机课件包。','点击卡片或题目右上角的星标，集中复习重难点。','试试其他专栏，或清除筛选。','清除筛选后可以跨章节练习。','可在题库管理中新增或批量导入题目。','答错的题会自动收录，重做后可手动移出。'][mode])+'</p>'+(mode===4&&!pack.full?btn('loadpack','载入本机课件包')+' ':'')+btn('clear','清除筛选')+' '+btn('mode:'+(mode===4?6:mode===5?3:0),mode===4?'管理题库':mode===5?'练习原创题':'去速记','','primary')+'</div>';return}
  let quiz=mode>=3||mode===1&&x.o,correct=pick===x.a;
  let star=btn('save','','star','star '+(state.saved[x.id]?'saved':''),'aria-label="'+(state.saved[x.id]?'取消收藏':'收藏难点')+'" aria-pressed="'+!!state.saved[x.id]+'"');
  let top='<div class="cardbar"><div class="row">'+info(x)+'</div>'+star+'</div>';
@@ -65,17 +65,17 @@ function draw(flip=false){
  if(pick>=0)html+='<div role="status" class="expl '+(correct?'right':'wrong')+'"><strong>'+(correct?'回答正确':'回答错误，已加入错题本')+' · 正确答案 '+letters[x.a]+'</strong><p>'+esc(x.e)+'</p></div>';
  html+='<div class="tools">'+(mode===5?btn('resolve','移出错题本','check','link')+'<span class="tag">累计错 '+Number(state.mistakes[x.id])+' 次</span>':'')+(pick>=0?btn('retry','再做一次','flip','link'):'')+btn('edit:'+x.id,'编辑','pen','link')+'</div>'
  }else if(!flipped){
- html=art+top+'<div class="front"><small>'+(x.o?'核心问答':x.slide?'课件回忆 · 第 '+x.slide+' 张':'讲义回忆')+'</small><h2>'+esc(x.q||x.t)+'</h2></div><div class="between">'+btn('flip','点击翻转答案','flip','flip')+'<small>'+(pos+1)+' / '+deck.length+'</small></div>'
+ html=art+top+'<div class="front"><small>'+esc(labelFor(x)+(x.tag?' · '+pageLabel(x):''))+'</small><h2>'+esc(x.q||x.t)+'</h2></div><div class="between">'+btn('flip','点击翻转答案','flip','flip')+'<small>'+(pos+1)+' / '+deck.length+'</small></div>'
  }else{
- html=top+'<div class="back"><strong>'+esc(x.q||x.t)+'</strong>'+(x.o?'<h2>'+esc(x.o[x.a])+'</h2><p>'+esc(x.e)+'</p>':(x.hint?'<div class="answer">读图提示 · '+esc(x.hint)+'</div>':'')+(x.e?'<p class="answer">'+esc(x.e)+'</p>':'')+'<small>'+(pack.full?'课件文字摘录，图表、符号及上下标请对照原页。':'此处为章节索引与关联复习，载入本机课件包可查看逐页文字。')+'</small>')+'</div><div class="tools">'+btn('flip','返回正面','flip')+(x.o?btn('practice','做这道题','pen','link'):btn('related','相关原创题','pen','link'))+'</div>'
+ html=top+'<div class="back"><strong>'+esc(x.q||x.t)+'</strong>'+(x.o?'<h2>'+esc(x.o[x.a])+'</h2><p>'+esc(x.e)+'</p>':answer(x))+'</div><div class="tools">'+btn('flip','返回正面','flip')+(x.o?btn('practice','做这道题','pen','link'):(x.tag==='page'?'':btn('checkpage:'+x.srcId,'看对应页','book','link'))+btn('related','本章练习','pen','link'))+'</div>'
  }
  let n=count(deck,state.marked);
  let stats='<div class="stats"><span>已掌握 <b>'+n+'</b> / '+deck.length+'</span><progress value="'+n+'" max="'+deck.length+'"></progress><span>'+pct(n,deck.length)+'</span></div>';
- let page=Number(x.page)?btn('pdf','卷'+['','一','二','三'][catalog[x.c].v]+' · PDF 第 '+Number(x.page)+' 页','book','link'):'';
- let left='<div class="card '+(!quiz&&!flipped?'hero ':'')+(flip?'effect':'')+'" '+(!quiz?'data-act="flip"':'')+'>'+html+'</div><div class="actions">'+btn('prev',quiz?'上一题':'上一张')+btn('master',state.marked[x.id]?'已掌握':'标记掌握','check','master '+(state.marked[x.id]?'done':''))+btn('next',quiz?'下一题':'下一张','','primary')+'</div>'+stats+'<div class="between caption">'+page+'<small>'+(!x.o?'课件索引':x.kind==='orig'?'原创题':x.id.startsWith('i')?'课件题 · 解析为编写版':'自定义题目')+'</small></div>';
+ let page=pic(x)?btn('scan','查看原图 · '+pageLabel(pageMap.get(x.srcId)),'book','link'):Number(x.pdfPage||x.page)?btn('pdf','卷'+['','一','二','三'][catalog[x.c].v]+' · PDF 第 '+Number(x.pdfPage||x.page)+' 页','book','link'):'';
+ let left='<div class="card '+(!quiz&&!flipped?'hero ':'')+(flip?'effect':'')+'" '+(!quiz?'data-act="flip"':'')+'>'+html+'</div><div class="actions">'+btn('prev',quiz?'上一题':'上一张')+btn('master',state.marked[x.id]?'已掌握':'标记掌握','check','master '+(state.marked[x.id]?'done':''))+btn('next',quiz?'下一题':'下一张','','primary')+'</div>'+stats+'<div class="between caption">'+page+'<small>'+(!x.o?labelFor(x):x.kind==='orig'?'原创题':x.id.startsWith('i')?'课件题 · 解析为编写版':'自定义题目')+'</small></div>';
  let start=Math.max(0,Math.min(deck.length-pageSize,pos-2));
  let list='<div class="list"><div class="between"><h3>'+(term?'搜索结果':random?'本轮抽查':'学习目录')+'</h3><small>'+(pos+1)+' / '+deck.length+'</small></div><div class="items">'+deck.slice(start,start+pageSize).map((j,k)=>btn('go:'+(start+k),'<small>'+String(start+k+1).padStart(2,'0')+'</small><span>'+esc(cardName(j))+'</span>'+(state.marked[j.id]?ico('check'):''),'','line '+(j.id===x.id?'here':''),'title="'+esc(cardName(j))+'"')).join('')+'</div><div class="pager">'+btn('jumpback','上组')+'<input aria-label="跳转序号" type="number" id="jump" min="1" max="'+deck.length+'" value="'+(pos+1)+'">'+btn('jumpnext','下组')+'</div></div>';
- p.innerHTML='<div class="board"><div>'+left+'</div>'+list+'</div>'+(!pack.full&&mode===0?'<div class="tools">'+btn('loadpack','载入本机课件包','book','link')+'<small>逐页索引已就绪，载入后可查看课件摘录与课后题。</small></div>':'')
+ p.innerHTML=quickNav()+'<div class="board"><div>'+left+'</div>'+list+'</div>'+(!pack.full&&mode===0?'<div class="tools">'+btn('loadpack','载入本机课件包','book','link')+'<small>逐页索引已就绪，载入后可查看课件摘录与课后题。</small></div>':'')
 }
 function modal(title,body){
  let m=$('modal');m.innerHTML='<div class="between"><h2>'+esc(title)+'</h2>'+btn('close','','x','','aria-label="关闭"')+'</div>'+body+'<p role="alert" id="error" class="danger"></p>';if(!m.open)m.showModal();m.scrollTop=0
@@ -83,8 +83,8 @@ function modal(title,body){
 function progress(){
  let body='<p>累计作答 <b>'+state.total+'</b> 次，正确 <b>'+state.correct+'</b> 次，正确率 <b>'+pct(state.correct,state.total)+'</b></p><p>已翻看或作答 '+count(all,state.seen)+' 项，已掌握 '+count(all,state.marked)+' 项，收藏 '+count(all,state.saved)+' 项，待复习错题 '+count(bank,state.mistakes)+' 道。</p>';
  for(let k of [1,2,3]){
- let a=bank.filter(x=>catalog[x.c].v===k);body+='<h3>'+vol[k]+'</h3>'+catalog.map((ch,i)=>{if(ch.v!==k)return '';let b=a.filter(x=>x.c===i);return btn('chapter:'+i,'<span>'+esc(ch.n)+'</span><small>'+count(b,state.marked)+' / '+b.length+'</small>','','line')}).join('')}
- modal('学习进度',body+'<p class="sub">各章按核心卡片统计。点击章节继续学习。逐页课件单独计入总掌握数。</p>')
+ let a=all.filter(x=>catalog[x.c].v===k);body+='<h3>'+vol[k]+'</h3>'+catalog.map((ch,i)=>{if(ch.v!==k)return '';let b=a.filter(x=>x.c===i);return btn('chapter:'+i,'<span>'+esc(ch.n)+'</span><small>'+count(b,state.marked)+' / '+b.length+'</small>','','line')}).join('')}
+ modal('学习进度',body+'<p class="sub">各章合计问答、填空、逐页内容与选择题。点击章节继续学习。</p>')
 }
 function storage(){
  modal('本机数据','<p>记录保存在当前设备的此浏览器中。换网址、换浏览器或清除站点数据后，请用备份恢复。</p><div class="tools">'+btn('export','导出学习备份','data','primary')+btn('restore','恢复备份')+'</div><h3>课件资料</h3><p class="sub">'+(pack.full?'已载入 1,361 张课件文字索引、23 页讲义和 40 道课件选择题。':'已内置 1,361 张课件的主题与页码索引。载入配套 JSON 包后可查看逐页摘录、23 页讲义和 40 道课件题。')+'</p>'+btn('loadpack','载入本机课件包','book')+'<h3>关联 PDF 原图</h3><p class="sub">按卷选择本机 PDF，点击卡片下方的页码即可查看。PDF 只在当前标签页有效，不会上传。</p>'+[1,2,3].map(k=>btn('attach:'+k,'<span>'+vol[k]+'</span><small>'+(pdfs[k]?'已关联 · 更换':'选择 PDF')+'</small>','','line')).join('')+'<p class="sub">学习备份包含自编题和本机修改。原始课件包、PDF 需单独保留。</p>')
@@ -127,7 +127,9 @@ function file(action,k){
  }
  if(action==='loadpack'){
  if(!o.full||o.pages?.length!==1384||o.imported?.length!==40||!o.pages.every(x=>/^(s\d+-\d+|hand\d+)$/.test(x.id)&&Number.isInteger(x.c)&&catalog[x.c]&&Number.isInteger(x.page)&&typeof x.t==='string'&&typeof x.e==='string'))throw Error('请选择配套的课件资料包 JSON');
- let checked={full:true,pages:o.pages.map(({id,c,t,unit,page,slide,e,hint})=>({id,c,t,unit:String(unit),page,slide:parseInt(slide)||0,e,hint:String(hint||'')})),imported:o.imported.map(x=>{if(!/^i\d+-\d+$/.test(x.id))throw Error('题目编号不匹配');return {...validate(x),kind:'imp',id:x.id,page:Number(x.page)}})};
+ let checked={full:true,edition:o.edition===2?2:1,pages:o.pages.map(({id,c,t,unit,page,slide,e,hint,raw,points,read})=>({id,c,t,unit:String(unit),page,slide:parseInt(slide)||0,e,hint:String(hint||''),raw:String(raw||''),read:Number(read)||0,points:Array.isArray(points)?points.map(pair=>{if(!Array.isArray(pair)||pair.length!==2||!pair.every(t=>typeof t==='string')||!pair[0].includes('【　　】'))throw Error('填空数据不完整');return pair}):[]})),imported:o.imported.map(x=>{if(!/^i\d+-\d+$/.test(x.id))throw Error('题目编号不匹配');return {...validate(x),kind:'imp',id:x.id,page:Number(x.page)}})};
+ const ids=new Set(checked.pages.map(x=>x.id));if(ids.size!==1384||!window.materials.pages.every(x=>ids.has(x.id))||checked.pages.some(x=>x.slide&&x.id!=='s'+x.c+'-'+x.slide)||new Set(checked.imported.map(x=>x.id)).size!==40)throw Error('资料包的页码或题号不匹配');
+ if(window.materials.full){throw Error('离线完整版已内置课程和原图，无需重复载入。')}
  localStorage.setItem(packKey,JSON.stringify(checked));pack=checked;data();$('modal').close();v=0;c=-1;change(0);type='page';reset();msg('课件包已在本机载入');return
  }
  if(o.format!==key||!o.state)throw Error('请选择知脉学习备份');let s=o.state;
@@ -143,6 +145,16 @@ function file(action,k){
 function act(action){
  let [a,k]=action.split(':'),x=deck[pos];
  switch(a){
+ case 'view':type=k;reset();break;
+ case 'coverage':coverage();break;
+ case 'scan':openScan(x);break;
+ case 'smaller':case 'bigger':case 'fit':{
+ const img=$('scanimg');if(!img)break;
+ const z=a==='fit'?100:Math.min(500,Math.max(50,(parseInt(img.style.width)||100)+(a==='bigger'?25:-25)));
+ img.style.width=z+'%';$('scale').textContent=z+'%';break}
+ case 'checkpage':{
+ const p=pageMap.get(k);if(!p)break;
+ $('modal').close();v=catalog[p.c].v;c=p.c;mode=0;statusFilter=unit=term=$('search').value='';random=false;type='page';reset();move(deck.findIndex(z=>z.id===p.id));flipped=true;draw();break}
  case 'close':$('modal').close();break;
  case 'mode':change(+k);break;
  case 'clear':v=0;c=-1;change(mode);break;
@@ -165,7 +177,7 @@ function act(action){
  case 'report':modal('维护报告',window.report.split('\n').map(z=>z.startsWith('#')?'<h3>'+esc(z.replace(/^#+ /,''))+'</h3>':'<p style="overflow-wrap:anywhere">'+esc(z)+'</p>').join(''));break;
  case 'progress':progress();break;
  case 'storage':storage();break;
- case 'pdf':{let volume=catalog[x.c].v;if(pdfs[volume])window.open(pdfs[volume]+'#page='+Number(x.page),'_blank','noopener');else storage();break}
+ case 'pdf':{let volume=catalog[x.c].v;if(pdfs[volume])window.open(pdfs[volume]+'#page='+Number(x.pdfPage||x.page),'_blank','noopener');else storage();break}
  case 'new':editor();break;
  case 'edit':editor(k);break;
  case 'remove':if(!confirm('从本机删除此自编题？'))break;state.custom=state.custom.filter(z=>z.id!==k);for(let m of ['marked','saved','seen','mistakes'])delete state[m][k];save();$('modal').close();data();reset();break;
@@ -190,5 +202,75 @@ document.addEventListener('keydown',e=>{
  if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();act('flip')}
  if(/^[1-8]$/.test(e.key)&&(mode>=3||mode===1&&deck[pos].o))act('choose:'+(Number(e.key)-1))
 });
+let pageMap,chapterGroups;
+function buildCards(){
+ const pp=pack.pages.map(({id,c,t,page,unit,read,slide,e,hint,points,raw})=>({id,c,t,page,unit,read,slide,e,hint,points,raw,tag:'page',srcId:id}));
+ pageMap=new Map(pp.map(p=>[p.id,p]));
+ chapterGroups=[];let group;
+ for(const p of pp){
+  if(!group||p.c!==group.c||p.t!==group.t||!p.slide){
+   group={c:p.c,t:p.t,items:[],cards:[]};chapterGroups.push(group)
+  }
+  group.items.push(p);p.group=group
+ }
+ const cards=[],points=[];
+ for(const [id,q,e] of recallRows){
+  const p=pageMap.get(id);if(!p)continue;
+  const x={id:'r'+id+'-'+codeFor(q),c:p.c,t:p.t,unit:p.unit,page:p.page,slide:p.slide,srcId:id,tag:'recall',q,e};
+  p.group.cards.push(x);cards.push(x)
+ }
+ for(const p of pp){
+  if(!pack.full)p.e=p.group.cards.map(y=>y.q+'\n'+y.e).join('\n\n');
+  if(Array.isArray(p.points))for(const [q,a] of p.points){
+   points.push({id:'f'+p.id+'-'+codeFor(q+a),srcId:p.id,c:p.c,unit:p.unit,t:p.t,page:p.page,slide:p.slide,tag:'point',q,e:a+'\n'+q.replace('【　　】',()=>a)})
+  }
+ }
+ for(const x of bank){
+  if(x.o&&x.kind==='orig'&&!x.srcId&&x.page){
+   const candidates=pp.filter(p=>p.c===x.c&&p.read===x.page);
+   if(candidates.length){x.refOnly=true;x.pdfPage=candidates[0].page}
+  }
+ }
+ all=[...cards,...points,...pp,...bank];
+ for(const x of all)x.search=str([catalog[x.c].n,x.unit,x.t,x.q,x.e,x.raw,x.hint,...(x.o||[])].join(' '));
+}
+function codeFor(s){let h=2166136261;for(const z of s)h=Math.imul(h^z.codePointAt(0),16777619);return (h>>>0).toString(36)}
+function labelFor(x){return x.tag==='recall'?'知识问答':x.tag==='point'?'原句填空':x.tag==='page'?(x.slide?(pack.full?'课件逐页':'小节索引'):'免疫讲义'):'选择题卡'}
+function pic(x){return x?.srcId&&$('scan-'+x.srcId)}
+function pageLabel(p){return p.slide?'第 '+p.slide+' 张':'讲义第 '+(p.page-160)+' 页'}
+function answer(x){
+ const p=pageMap.get(x.srcId);
+ let txt='<p class="flow">'+esc(x.e)+'</p>';
+ if(x.tag==='recall')return '<small class="sourceNote">原创讲解 · '+esc(p.t)+'</small>'+txt;
+ if(x.tag==='point')return '<small class="sourceNote">按资料原句核对 · '+esc(p.t)+'</small>'+txt;
+ if(!pack.full)return '<small class="sourceNote">同标题小节的原创问答 · 载入私用课程包后可查看课件文字</small>'+txt;
+ const scan=pic(x);
+ const img=scan?'<button class="scanlink" data-act="scan"><img alt="课件原图，点击放大" src="data:image/webp;base64,'+scan.textContent+'"><span>点击查看大图</span></button>':'';
+ return img+txt+(x.raw?'<details data-act="noop"><summary>查看提取文字，符号与顺序以原图为准</summary><p class="flow">'+esc(x.raw)+'</p></details>':'')+(x.hint?'<details data-act="noop"><summary>扩展 · 读图提示</summary><p class="flow">'+esc(x.hint)+'</p></details>':'')
+}
+function openScan(x){
+ const p=pageMap.get(x.srcId),scan=pic(x);if(!p||!scan)return;
+ modal(catalog[p.c].n+' · '+pageLabel(p),'<div class="tools">'+btn('smaller','缩小')+btn('bigger','放大')+btn('fit','适应宽度')+'<small id="scale">100%</small></div><div class="scanbox"><img id="scanimg" alt="'+esc(p.t)+'" src="data:image/webp;base64,'+scan.textContent+'"></div>');
+ $('modal').classList.add('largeScan')
+}
+function quickNav(){
+ if(mode!==0&&mode!==2)return '';
+ const counts=all.filter(x=>(!v||catalog[x.c].v===v)&&(c<0||x.c===c)&&(!unit||(x.unit||x.t)===unit)).reduce((m,x)=>(m[x.tag||'bank']++,m),{recall:0,point:0,page:0,bank:0});
+ return '<div class="types">'+[['recall','问答'],['point','填空'],['page',pack.full?'逐页':'索引'],['bank','选择']].filter(([t])=>counts[t]).map(([t,l])=>btn('view:'+t,l+' <b>'+counts[t]+'</b>','',type===t?'sel':'')).join('')+btn('coverage','章节核对','list','link')+'</div>'
+}
+function coverage(){
+ let grouped=catalog.map((ch,i)=>{
+  const gs=chapterGroups.filter(g=>g.c===i&&g.items[0].slide);
+  const ps=all.filter(p=>p.c===i&&p.tag==='page');
+  return '<details><summary>'+esc(ch.n)+' · '+gs.length+' 组</summary><p class="sub">'+ps.length+' 页（含讲义） · '+gs.reduce((n,g)=>n+g.cards.length,0)+' 问答 · '+ps.reduce((n,p)=>n+(p.points?.length||0),0)+' 填空</p>'+chapterGroups.filter(g=>g.c===i).map(g=>{
+   const f=g.items[0],last=g.items.at(-1);
+   return btn('checkpage:'+f.id,'<span>'+(f.slide?(f.slide===last.slide?f.slide:f.slide+'–'+last.slide):'讲义 '+(f.page-160))+'　'+esc(g.t)+'</span><small>'+count(g.items,state.marked)+' / '+g.items.length+' 页</small>','','line')
+  }).join('')+'</details>'
+ }).join('');
+ modal('章节核对','<p class="sub">按课件的连续同名标题分组。右侧统计已标记掌握的页数，点标题跳到该组首页。'+(pack.full?'图中文字、上下标与反应方向请结合原图核对。':'当前为公开索引，载入个人资料包后可查逐页文字及讲义。')+'</p><div class="coverage">'+grouped+'</div>')
+}
+$('modal').addEventListener('close',()=>$('modal').classList.remove('largeScan'));
+
+
 window.addEventListener('resize',side);$('magnify').innerHTML=ico('search');data();reset(true);
 if(warning)msg('本机存储暂不可用，请定期导出备份。');
