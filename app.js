@@ -10,6 +10,17 @@ let state=fresh(),pack=window.materials,warning=false;
 try{Object.assign(state,JSON.parse(localStorage.getItem(key)||'{}'));if(!pack.full)pack=JSON.parse(localStorage.getItem(packKey)||'null')||pack}catch{warning=true}
 let mode=0,v=0,c=-1,unit='',term='',type='all',statusFilter='',deck=[],pos=0,flipped=false,pick=-1,random=false,all=[],bank=[],pageSize=8,toastTimer,lastSearch='',pdfs={},turn=0;
 let previousPrompt=null;
+const selected=new Set();
+const keysFor=x=>Array.isArray(x.a)?x.a:[x.a];
+const codesFor=items=>Array.from(items).sort((a,b)=>a-b).map(i=>letters[i]).join('');
+const answerCode=x=>codesFor(keysFor(x));
+const matches=x=>keysFor(x).length===selected.size&&keysFor(x).every(i=>selected.has(i));
+const isMulti=x=>Array.isArray(x.a)&&x.a.length>1;
+const externalTopics=[[6,"消化和吸收外部题库 · 单选","消化吸收","digest"],[7,"能量代谢与体温外部题库 · 单选","能量体温","energy"],[8,"感觉器官外部题库 · 单选","感觉器官","sense"],[9,"神经系统外部题库 · 单选","神经单选","neuro"],[9,"神经系统外部题库 · 多选","神经多选","neuro-multi"],[10,"内分泌外部题库 · 单选","内分泌","endocrine"]];
+function openGroup(k){
+ const [chapter,topic]=externalTopics[k];
+ v=catalog[chapter].v;c=chapter;mode=4;unit=topic;term=$('search').value=statusFilter='';type='all';random=false;reset();
+}
 const cardName=x=>x.q||x.t+' · '+(x.slide?'第 '+x.slide+' 页':'讲义 '+(x.page-160));
 const str=x=>String(x??'').normalize('NFKC').toLowerCase().replace(/\s/g,'');
 const shuf=a=>{for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -70,31 +81,40 @@ function reset(restore=false){
  shuf(deck);
  if(old&&deck.length>1&&str(deck[0].q)===old)[deck[0],deck[1]]=[deck[1],deck[0]];
  previousPrompt=null;
- }pos=0;if(restore&&!random)pos=Math.max(0,deck.findIndex(x=>x.id===state.last[mode]));pick=-1;flipped=false;draw()
+ }pos=0;if(restore&&!random)pos=Math.max(0,deck.findIndex(x=>x.id===state.last[mode]));selected.clear();pick=-1;flipped=false;draw()
 }
 function change(i){mode=i;type='all';unit='';term='';$('search').value='';statusFilter='';random=i===2;reset(true);window.scrollTo(0,0)}
-function move(n){if(!deck.length)return;pos=(n+deck.length)%deck.length;flipped=false;pick=-1;state.last[mode]=deck[pos].id;save();draw();if(innerWidth<961&&$('panel').getBoundingClientRect().top<0)$('panel').scrollIntoView()}
+function move(n){if(!deck.length)return;pos=(n+deck.length)%deck.length;flipped=false;selected.clear();pick=-1;state.last[mode]=deck[pos].id;save();draw();if(innerWidth<961&&$('panel').getBoundingClientRect().top<0)$('panel').scrollIntoView()}
 function info(x){return '<span class="tag">'+esc(catalog[x.c].n)+'</span><small>'+esc(x.tag==='point'?x.t:x.unit||x.t)+'</small>'}
 function draw(flip=false){
  side();let x=deck[pos];const p=$('panel');if(mode===6)return manage();
  if(!x){p.innerHTML=quickNav()+'<div class="empty box"><h2>'+(['没有匹配的内容','暂时没有收藏','没有可抽背的内容','没有匹配的原创题','当前范围没有导入题','当前范围没有错题'][mode])+'</h2><p>'+(['可切换章节或导入本机课件包。','点击卡片或题目右上角的星标，集中复习重难点。','试试其他专栏，或清除筛选。','清除筛选后可以跨章节练习。','可在题库管理中新增或批量导入题目。','答错的题会自动收录，重做后可手动移出。'][mode])+'</p>'+(mode===4&&!pack.full?btn('loadpack','载入本机课件包')+' ':'')+btn('clear','清除筛选')+' '+btn('mode:'+(mode===4?6:mode===5?3:0),mode===4?'管理题库':mode===5?'练习原创题':'去速记','','primary')+'</div>';return}
- let quiz=mode>=3||mode===1&&x.o,correct=pick===x.a;
+ let quiz=mode>=3||mode===1&&x.o,correct=pick>=0&&matches(x);
  let star=btn('save','','star','star '+(state.saved[x.id]?'saved':''),'aria-label="'+(state.saved[x.id]?'取消收藏':'收藏难点')+'" aria-pressed="'+!!state.saved[x.id]+'"');
  let top='<div class="cardbar"><div class="row">'+info(x)+'</div>'+star+'</div>';
  let html='';
  if(quiz){
- html=top+'<h2 class="question">'+esc(x.q)+'</h2>'+x.o.map((o,i)=>btn('choose:'+i,'<i>'+letters[i]+'</i>'+esc(o),'','choice '+(pick<0?'':i===x.a?'right':pick===i?'wrong':''),pick<0?'':'disabled')).join('');
- if(pick>=0)html+='<div role="status" class="expl '+(correct?'right':'wrong')+'"><strong>'+(correct?'回答正确':'回答错误，已加入错题本')+' · 正确答案 '+letters[x.a]+'</strong><p>'+esc(x.e)+'</p></div>';
+ const multi=isMulti(x),done=pick>=0;
+ html=top+'<h2 class="question">'+esc(x.q)+'</h2>';
+ if(multi&&!done)html+='<small>多选题 · 选完后提交，少选或多选均算错</small>';
+ html+=x.o.map((o,i)=>{
+   const chosen=selected.has(i),key=keysFor(x).includes(i);
+   const color=done?(key?'right':chosen?'wrong':''):(chosen?'chosen':'');
+   const tag=done&&multi?(chosen?(key?'已选对':'错选'):key?'漏选':''):'';
+   return btn('choose:'+i,'<i>'+letters[i]+'</i><span>'+esc(o)+'</span>'+(tag?'<small>'+tag+'</small>':''),'','choice '+color,done?'disabled':multi?'aria-pressed="'+chosen+'"':'')
+ }).join('');
+ if(multi&&!done)html+='<div class="between submitRow"><span aria-live="polite">'+(selected.size?'已选 '+codesFor(selected):'尚未选择')+'</span>'+btn('submit','提交答案','check','primary',selected.size?'':'disabled')+'</div>';
+ if(pick>=0)html+='<div role="status" class="expl '+(correct?'right':'wrong')+'"><strong>'+(correct?'回答正确':'回答错误，已加入错题本')+(multi?' · 你选了 '+codesFor(selected):'')+' · 正确答案 '+answerCode(x)+'</strong><p>'+esc(x.e)+'</p></div>';
  html+='<div class="tools">'+(mode===5?btn('resolve','移出错题本','check','link')+'<span class="tag">累计错 '+Number(state.mistakes[x.id])+' 次</span>':'')+(pick>=0?btn('retry','再做一次','flip','link'):'')+btn('edit:'+x.id,'编辑','pen','link')+'</div>'
  }else if(!flipped){
  html=art+top+'<div class="front"><small>'+esc(labelFor(x)+(x.tag?' · '+pageLabel(x):''))+'</small><h2>'+esc(x.q||x.t)+'</h2>'+promptOptions(x)+'</div><div class="between">'+btn('flip',x.tag==='page'?'查看本页内容':'查看答案','flip','flip')+'<small>'+(pos+1)+' / '+deck.length+'</small></div>'
  }else{
- html=top+'<div class="back"><strong>'+esc(x.q||x.t)+'</strong>'+(x.o?'<h2>'+(mode===2?letters[x.a]+' · ':'')+esc(x.o[x.a])+'</h2><p>'+esc(x.e)+'</p>':answer(x))+'</div><div class="tools">'+btn('flip','返回正面','flip')+(x.o?btn('practice','做这道题','pen','link'):(x.tag==='page'?'':btn((mode===2?'peek:':'checkpage:')+x.srcId,'看对应页','book','link'))+btn('related','本章练习','pen','link'))+'</div>'
+ html=top+'<div class="back"><strong>'+esc(x.q||x.t)+'</strong>'+(x.o?'<h2>'+(mode===2?answerCode(x)+' · ':'')+keysFor(x).map(i=>(isMulti(x)?letters[i]+'．':'')+esc(x.o[i])).join('<br>')+'</h2><p>'+esc(x.e)+'</p>':answer(x))+'</div><div class="tools">'+btn('flip','返回正面','flip')+(x.o?btn('practice','做这道题','pen','link'):(x.tag==='page'?'':btn((mode===2?'peek:':'checkpage:')+x.srcId,'看对应页','book','link'))+btn('related','本章练习','pen','link'))+'</div>'
  }
  let n=count(deck,state.marked);
  let stats='<div class="stats"><span>已掌握 <b>'+n+'</b> / '+deck.length+'</span><progress value="'+n+'" max="'+deck.length+'"></progress><span>'+pct(n,deck.length)+'</span></div>';
  let page=pic(x)?btn('scan','查看原图 · '+pageLabel(pageMap.get(x.srcId)),'book','link'):Number(x.pdfPage||x.page)?btn('pdf','卷'+['','一','二','三'][catalog[x.c].v]+' · PDF 第 '+Number(x.pdfPage||x.page)+' 页','book','link'):'';
- let left='<div class="card '+(!quiz&&!flipped?'hero '+(mode===2&&x.o?'withOptions ':''):'')+(flip?'effect':'')+'" '+(!quiz?'data-act="flip"':'')+'>'+html+'</div><div class="actions">'+btn('prev',quiz?'上一题':'上一张')+btn('master',state.marked[x.id]?'已掌握':'标记掌握','check','master '+(state.marked[x.id]?'done':''))+btn('next',quiz?'下一题':'下一张','','primary')+'</div>'+stats+'<div class="between caption">'+page+'<small>'+(!x.o?labelFor(x):x.kind==='orig'?'原创题':x.id.startsWith('i')?'课件题 · 解析为编写版':'自定义题目')+'</small></div>';
+ let left='<div class="card '+(!quiz&&!flipped?'hero '+(mode===2&&x.o?'withOptions ':''):'')+(flip?'effect':'')+'" '+(!quiz?'data-act="flip"':'')+'>'+html+'</div><div class="actions">'+btn('prev',quiz?'上一题':'上一张')+btn('master',state.marked[x.id]?'已掌握':'标记掌握','check','master '+(state.marked[x.id]?'done':''))+btn('next',quiz?'下一题':'下一张','','primary')+'</div>'+stats+'<div class="between caption">'+page+'<small>'+(!x.o?labelFor(x):x.kind==='orig'?'原创题':x.id.startsWith('ext-')?'外部题库':x.id.startsWith('i')?'课件题 · 解析为编写版':'自定义题目')+'</small></div>';
  let start=Math.max(0,Math.min(deck.length-pageSize,pos-2));
  let list='<div class="list"><div class="between"><h3>'+(term?'搜索结果':random?'本轮抽查':'学习目录')+'</h3><small>'+(pos+1)+' / '+deck.length+'</small></div><div class="items">'+deck.slice(start,start+pageSize).map((j,k)=>btn('go:'+(start+k),'<small>'+String(start+k+1).padStart(2,'0')+'</small><span>'+esc(cardName(j))+'</span>'+(state.marked[j.id]?ico('check'):''),'','line '+(j.id===x.id?'here':''),'title="'+esc(cardName(j))+'"')).join('')+'</div><div class="pager">'+btn('jumpback','上组')+'<input aria-label="跳转序号" type="number" id="jump" min="1" max="'+deck.length+'" value="'+(pos+1)+'">'+btn('jumpnext','下组')+'</div></div>';
  p.innerHTML=quickNav()+'<div class="board"><div>'+left+'</div>'+list+'</div>'+(!pack.full&&mode===0?'<div class="tools">'+btn('loadpack','载入本机课件包','book','link')+'<small>逐页索引已就绪，载入后可查看课件摘录与课后题。</small></div>':'')
@@ -113,13 +133,13 @@ function storage(){
 }
 function manage(){
  let start=pos,end=Math.min(pos+12,deck.length);
- $('panel').innerHTML='<div class="box"><h2>维护题库</h2><p class="caption">新增题会进入「导入题」。修改仅在本机生效，可随时导出交给他人整理。</p><div class="tools">'+btn('new','新增题目','plus','primary')+btn('import','导入 JSON','imp')+btn('template','下载模板')+btn('exportbank','导出当前筛选')+btn('storage','课件与备份','data')+btn('report','维护报告','book')+'</div><small>单选题支持 2 至 8 个选项，必须填写正确答案和解析。相同题干自动跳过。</small></div><div class="box manage"><div class="between"><h3>全部匹配 · '+deck.length+' 题</h3><small>选择题目即可修改</small></div>'+deck.slice(start,end).map(x=>btn('edit:'+x.id,'<small>'+esc(catalog[x.c].n)+'</small><span>'+esc(x.q)+'</span>'+ico('pen'),'','line')).join('')+'<div class="pager">'+btn('mPrev','上一页','','',start===0?'disabled':'')+'<small>'+Math.ceil((pos+1)/12)+' / '+Math.max(1,Math.ceil(deck.length/12))+'</small>'+btn('mNext','下一页','','',end===deck.length?'disabled':'')+'</div></div>'
+ $('panel').innerHTML='<div class="box"><h2>维护题库</h2><p class="caption">新增题会进入「导入题」。修改仅在本机生效，可随时导出交给他人整理。</p><div class="tools">'+btn('new','新增题目','plus','primary')+btn('import','导入 JSON','imp')+btn('template','下载模板')+btn('exportbank','导出当前筛选')+btn('storage','课件与备份','data')+btn('report','维护报告','book')+'</div><small>单选和多选均支持 2 至 8 个选项，答案填写字母（如 A 或 ACD）并附解析或出处。相同题干自动跳过。</small></div><div class="box manage"><div class="between"><h3>全部匹配 · '+deck.length+' 题</h3><small>选择题目即可修改</small></div>'+deck.slice(start,end).map(x=>btn('edit:'+x.id,'<small>'+esc(catalog[x.c].n)+'</small><span>'+esc(x.q)+'</span>'+ico('pen'),'','line')).join('')+'<div class="pager">'+btn('mPrev','上一页','','',start===0?'disabled':'')+'<small>'+Math.ceil((pos+1)/12)+' / '+Math.max(1,Math.ceil(deck.length/12))+'</small>'+btn('mNext','下一页','','',end===deck.length?'disabled':'')+'</div></div>'
 }
 function editor(id){
  let x=bank.find(y=>y.id===id)||{c:c<0?Math.max(0,catalog.findIndex(z=>z.v===v)):c,t:unit,q:'',o:['','','',''],a:0,e:''};
- modal(id?'编辑题目':'新增题目','<form id="editForm"><label>所属章节<select id="ec">'+catalog.map((y,j)=>opt(j,y.n,x.c)).join('')+'</select></label><label>专栏名称<input required id="et" maxlength="100" value="'+esc(x.t)+'"></label><label>题干<textarea required id="eq">'+esc(x.q)+'</textarea></label><label>选项，按 A、B、C 的顺序每行一个<textarea required rows="5" id="eo">'+esc(x.o.join('\n'))+'</textarea></label><label>正确答案<select id="ea">'+Array.from(letters,(z,i)=>opt(i,z,x.a)).join('')+'</select></label><label>解析<textarea required id="ee">'+esc(x.e)+'</textarea></label><div class="tools"><button class="primary">保存题目</button>'+(id?.startsWith('u-')?btn('remove:'+id,'删除此题','','danger'):state.overrides[id]?btn('undo:'+id,'恢复原题'):'')+'</div></form>');
+ modal(id?'编辑题目':'新增题目','<form id="editForm"><label>所属章节<select id="ec">'+catalog.map((y,j)=>opt(j,y.n,x.c)).join('')+'</select></label><label>专栏名称<input required id="et" maxlength="100" value="'+esc(x.t)+'"></label><label>题干<textarea required id="eq">'+esc(x.q)+'</textarea></label><label>选项，按 A、B、C 的顺序每行一个<textarea required rows="5" id="eo">'+esc(x.o.join('\n'))+'</textarea></label><label>正确答案（单选 A，多选 ACD）<input required id="ea" maxlength="16" value="'+answerCode(x)+'"></label><label>解析<textarea required id="ee">'+esc(x.e)+'</textarea></label><div class="tools"><button class="primary">保存题目</button>'+(id?.startsWith('u-')?btn('remove:'+id,'删除此题','','danger'):state.overrides[id]?btn('undo:'+id,'恢复原题'):'')+'</div></form>');
  $('editForm').onsubmit=ev=>{ev.preventDefault();try{
- let y=validate({c:+$('ec').value,t:$('et').value,q:$('eq').value,o:$('eo').value.split(/\r?\n/).filter(z=>z.trim()),a:+$('ea').value,e:$('ee').value});
+ let y=validate({c:+$('ec').value,t:$('et').value,q:$('eq').value,o:$('eo').value.split(/\r?\n/).filter(z=>z.trim()),answer:$('ea').value,e:$('ee').value});
  if(bank.some(z=>z.id!==id&&str(z.q)===str(y.q)))throw Error('已有相同题干');
  let target={...y,id:id||uid(),kind:x.kind||'imp',page:x.page};
  if(!id)state.custom.push(target);else if(id.startsWith('u-'))state.custom[state.custom.findIndex(z=>z.id===id)]=target;else state.overrides[id]=target;
@@ -129,14 +149,16 @@ function editor(id){
 }
 function uid(){return 'u-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)}
 function validate(x){
- let t=String(x.t??x.topic??'').trim(),q=String(x.q??x.question??'').trim(),e=String(x.e??x.explanation??'').trim(),ch=x.c??catalog.findIndex(z=>z.n===x.chapter),o=x.o||x.options,a=x.a??letters.indexOf(String(x.answer||'-').toUpperCase());
+ let t=String(x.t??x.topic??'').trim(),q=String(x.q??x.question??'').trim(),e=String(x.e??x.explanation??'').trim(),ch=x.c??catalog.findIndex(z=>z.n===x.chapter),o=x.o||x.options,a=x.a??Array.from(String(x.answer??'').toUpperCase().replace(/[\s、,，]/g,''),z=>letters.indexOf(z));
  if(!Number.isInteger(ch)||!catalog[ch]||!t||!q||!e)throw Error('请核对章节、专栏、题干及解析');
  if(!Array.isArray(o)||o.length<2||o.length>8||o.some(z=>typeof z!=='string'||!z.trim())||new Set(o.map(str)).size!==o.length)throw Error('需提供 2 至 8 个不重复的选项');
- if(!Number.isInteger(a)||a<0||a>=o.length)throw Error('正确答案必须对应已有选项');
+ const ids=Array.isArray(a)?a:[a];
+ if(!ids.length||new Set(ids).size!==ids.length||ids.some(i=>!Number.isInteger(i)||i<0||i>=o.length))throw Error('正确答案须对应已有选项，且不能重复');
+ a=ids.length===1?ids[0]:ids.slice().sort((i,j)=>i-j);
  return {c:ch,t,q,e,a,o:o.map(z=>z.trim())}
 }
 function download(name,obj){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(obj,null,2)],{type:'application/json'}));a.download=name+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2500)}
-function convert(x){return {chapter:catalog[x.c].n,topic:x.t,question:x.q,options:x.o,answer:letters[x.a],explanation:x.e}}
+function convert(x){return {chapter:catalog[x.c].n,topic:x.t,question:x.q,options:x.o,answer:answerCode(x),explanation:x.e}}
 function file(action,k){
  let el=document.createElement('input');el.type='file';el.accept=action==='attach'?'.pdf':'.json';el.onchange=async()=>{
  let f=el.files[0];if(!f)return;try{
@@ -179,7 +201,8 @@ function act(action){
  if(mode===2){modal(p.t+' · '+pageLabel(p),'<div class="back previewPage">'+answer(p)+'</div><div class="tools">'+btn('coverage','返回章节核对')+btn('close','继续抽背','','primary')+'</div>');break}
  $('modal').close();v=catalog[p.c].v;c=p.c;mode=0;statusFilter=unit=term=$('search').value='';random=false;type='page';reset();move(deck.findIndex(z=>z.id===p.id));flipped=true;draw();break}
  case 'close':$('modal').close();break;
- case 'mode':change(+k);break;
+ case 'mode':if(+k===4){v=0;c=-1}change(+k);break;
+ case 'group':openGroup(+k);break;
  case 'clear':v=0;c=-1;change(mode);break;
  case 'chapter':$('modal').close();c=+k;v=catalog[c].v;change(0);break;
  case 'random':
@@ -197,10 +220,17 @@ function act(action){
  case 'flip':if(!x||mode>=3||(mode===1&&x.o))return;flipped=!flipped;state.seen[x.id]=1;state.last[mode]=x.id;save();draw(true);break;
  case 'save':case 'master':{
  let map=a==='save'?state.saved:state.marked;if(map[x.id])delete map[x.id];else map[x.id]=1;
- if(a==='master')state.seen[x.id]=1;save();if((mode===1&&a==='save')||(statusFilter&&a==='master')){deck.splice(pos,1);pos=Math.min(pos,Math.max(0,deck.length-1));flipped=false;pick=-1}draw();break}
- case 'choose':if(!x||!x.o||pick>=0||!x.o[+k])return;pick=+k;state.total++;state.seen[x.id]=1;state.last[mode]=x.id;if(pick===x.a)state.correct++;else state.mistakes[x.id]=(state.mistakes[x.id]||0)+1;save();draw();$('panel').querySelector('.expl')?.scrollIntoView({block:'nearest'});break;
+ if(a==='master')state.seen[x.id]=1;save();if((mode===1&&a==='save')||(statusFilter&&a==='master')){deck.splice(pos,1);pos=Math.min(pos,Math.max(0,deck.length-1));flipped=false;selected.clear();pick=-1}draw();break}
+ case 'choose':case 'submit':{
+  if(!x?.o||pick>=0)return;
+  if(a==='choose'){
+   const i=Number(k);if(!Number.isInteger(i)||!x.o[i])return;
+   if(selected.has(i))selected.delete(i);else selected.add(i);
+   if(isMulti(x)){draw();$('panel').querySelector('[data-act="choose:'+i+'"]')?.focus({preventScroll:true});return}
+  }else if(!isMulti(x)||!selected.size)return;
+  pick=selected.values().next().value;state.total++;state.seen[x.id]=1;state.last[mode]=x.id;if(matches(x))state.correct++;else state.mistakes[x.id]=(state.mistakes[x.id]||0)+1;save();draw();$('panel').querySelector('.expl')?.scrollIntoView({block:'nearest'});break;}
  case 'resolve':delete state.mistakes[x.id];save();deck.splice(pos,1);move(deck.length?pos%deck.length:0);draw();break;
- case 'retry':pick=-1;draw();break;
+ case 'retry':selected.clear();pick=-1;draw();break;
  case 'practice':v=0;c=x.c;change(x.kind==='orig'?3:4);move(deck.findIndex(z=>z.id===x.id));break;
  case 'related':{c=x.c;v=catalog[c].v;let u=x.unit;change(3);let candidates=deck.filter(z=>z.t===u||z.t.replace(/（自学）/g,'')===u.replace(/（自学）/g,''));if(candidates.length){unit=candidates[0].t;reset()}else{let nearest=deck.slice().sort((a,b)=>Math.abs(a.page-x.read)-Math.abs(b.page-x.read))[0];if(nearest)move(deck.indexOf(nearest));msg('已切换到本章原创题')}break}
  case 'report':modal('维护报告',window.report.split('\n').map(z=>z.startsWith('#')?'<h3>'+esc(z.replace(/^#+ /,''))+'</h3>':'<p style="overflow-wrap:anywhere">'+esc(z)+'</p>').join(''));break;
@@ -289,6 +319,14 @@ function openScan(x){
  $('modal').classList.add('largeScan')
 }
 function quickNav(){
+ if(mode===4){
+  const imported=bank.filter(x=>x.kind==='imp');
+  const links=externalTopics.map(([ch,t,label],i)=>{
+   const n=imported.filter(x=>x.c===ch&&x.t===t).length;
+   return n?btn('group:'+i,label+' <b>'+n+'</b>','',unit===t&&c===ch?'sel':''):''
+  });
+  return '<div class="types neuro">'+links.join('')+btn('clear','全部导入题 <b>'+imported.length+'</b>','',!v&&c<0&&!unit&&!term&&!statusFilter?'sel':'')+'</div>'
+ }
  if(mode!==0&&mode!==2)return '';
  const counts=all.filter(x=>(!v||catalog[x.c].v===v)&&(c<0||x.c===c)&&(!unit||(x.unit||x.t)===unit)).reduce((m,x)=>(m[x.tag||'bank']++,m),{recall:0,point:0,page:0,bank:0});
  return '<div class="types">'+(mode===2?btn('view:all','混合','',type==='all'?'sel':''):'')+[['recall','问答'],['point','填空'],['page',pack.full?'逐页':'索引'],['bank','选择']].filter(([t])=>counts[t]&&(mode!==2||t!=='page')).map(([t,l])=>btn('view:'+t,l+' <b>'+counts[t]+'</b>','',type===t?'sel':'')).join('')+btn('coverage','章节核对','list','link')+'</div>'
@@ -308,4 +346,10 @@ $('modal').addEventListener('close',()=>$('modal').classList.remove('largeScan')
 
 
 window.addEventListener('resize',side);$('magnify').innerHTML=ico('search');data();reset(true);
+function routeBank(){
+ const id=location.hash.slice(1),i=externalTopics.findIndex(t=>t[3]===id);
+ if(i>=0)openGroup(i);
+ else if(id==='physiology'){v=0;c=-1;change(4)}
+}
+window.addEventListener('hashchange',routeBank);routeBank();
 if(warning)msg('本机存储暂不可用，请定期导出备份。');
