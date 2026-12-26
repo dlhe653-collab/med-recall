@@ -7,3 +7,15 @@
 .types{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 14px}.types button{font-size:13px;color:#405579;border:1px solid #dce5f4;background:#fff;padding:6px 12px;border-radius:9px;min-height:34px;height:auto}.types b{color:#2657ae;font-variant-numeric:tabular-nums}.types button.sel,.types button:hover{background:#e0ebff;border-color:#9ebcfa;color:#143d90}.types button:last-child{margin-left:auto}.back .flow{white-space:pre-wrap;overflow-wrap:anywhere;text-align:left;line-height:1.85;font-size:17px;margin:14px 0;color:#253b56}.back .sourceNote{display:block;margin:16px 0 4px;color:#43618c}
 .back details,.coverage details{border-top:1px solid var(--line);margin-top:8px;font-size:14px;text-align:left}summary{cursor:pointer;color:#234882;padding:12px 0;line-height:1.6}.coverage .line small{flex-shrink:0}.scanlink{background:#f0f5fe;display:block;width:100%;border:0;padding:5px 5px 8px;height:auto;margin-top:16px;color:#254e9a}.scanlink img{display:block;width:100%;margin:0 0 8px}.scanlink span{font-size:13px}#modal.largeScan{width:min(96vw,1500px);max-width:96vw;max-height:96vh;overflow:auto}.scanbox{width:100%;overflow:auto;max-height:68vh;border:1px solid var(--line);overscroll-behavior:contain}.scanbox img{max-width:none;width:100%;display:block}.board>div,.back,.card{min-width:0}.back strong,.front h2{overflow-wrap:anywhere}.front h2{line-height:1.48}.back{max-height:65vh;overflow:auto;overscroll-behavior:auto;padding-right:5px}
 @media(max-width:740px){.types{gap:5px}.types button{font-size:12px;padding:5px 7px}.types button:last-child{margin-left:0}.back .flow{font-size:16px}.front h2{font-size:20px}.card .tools{flex-wrap:wrap}.scanbox{max-height:65vh}}
+
+/* The footer stays in the document flow, including on empty lists. */
+.companion{display:flex;justify-content:center;margin:32px auto 4px;pointer-events:none}
+.companion img{display:block;width:clamp(166px,22vw,240px);height:auto;aspect-ratio:5/4;border-radius:18px;box-shadow:0 6px 18px #1e31541a}
+.withOptions .front{padding:18px 0 20px}
+.withOptions .front h2{font-size:clamp(19px,1.6vw,25px);max-width:100%}
+.recallOptions{display:grid;width:100%;list-style:none;margin:14px 0 0;padding:0;gap:6px;font-size:16px;text-align:left;line-height:1.48}
+.recallOptions li{display:flex;align-items:baseline;gap:10px;background:#ffffff17;border-radius:9px;padding:7px 12px}
+.recallOptions b{font-size:.88em;color:#cfe6ff}
+.recallOptions span{min-width:0;overflow-wrap:anywhere}
+#modal .previewPage{padding-top:12px}
+@media(max-width:740px){.companion{margin-top:24px}.companion img{width:min(48vw,200px);border-radius:14px}.recallOptions{font-size:15px}.withOptions .front h2{font-size:19px}.withOptions .front{padding:14px 0}}
