@@ -74,7 +74,8 @@ function promptOptions(x){
  return '<ol class="recallOptions">'+x.o.map((s,i)=>'<li><b>'+letters[i]+'</b><span>'+esc(s)+'</span></li>').join('')+'</ol>'
 }
 function reset(restore=false){
- filters();let s=str(term);deck=base().filter(x=>(!unit||(x.unit||x.t)===unit)&&(!s||x.search.includes(s))&&(!statusFilter||!!state.marked[x.id]===(statusFilter==='done')));
+ finder.stop();
+ filters();deck=base().filter(x=>(!unit||(x.unit||x.t)===unit)&&(!statusFilter||!!state.marked[x.id]===(statusFilter==='done')));
  if(mode===2&&type==='all')deck=uniquePrompts(deck);
  if(random){
  const old=mode===2?previousPrompt:null;
@@ -201,7 +202,7 @@ function act(action){
  if(mode===2){modal(p.t+' · '+pageLabel(p),'<div class="back previewPage">'+answer(p)+'</div><div class="tools">'+btn('coverage','返回章节核对')+btn('close','继续抽背','','primary')+'</div>');break}
  $('modal').close();v=catalog[p.c].v;c=p.c;mode=0;statusFilter=unit=term=$('search').value='';random=false;type='page';reset();move(deck.findIndex(z=>z.id===p.id));flipped=true;draw();break}
  case 'close':$('modal').close();break;
- case 'mode':if(+k===4){v=0;c=-1}change(+k);break;
+ case 'mode':finder.restore();finder.stop();if(+k===4){v=0;c=-1}change(+k);break;
  case 'group':openGroup(+k);break;
  case 'clear':v=0;c=-1;change(mode);break;
  case 'chapter':$('modal').close();c=+k;v=catalog[c].v;change(0);break;
@@ -252,11 +253,179 @@ document.addEventListener('click',e=>{let b=e.target.closest('[data-act]');if(b&
 $('filters').onchange=e=>{let z=e.target.value;switch(e.target.id){
 case 'v':v=+z;c=-1;unit='';break;case 'c':c=+z;unit='';break;case 'unit':unit=z;break;case 'type':type=z;break;case 'statusFilter':statusFilter=z;break}reset()};
 $('panel').onchange=e=>{if(e.target.id==='jump')move(Math.min(deck.length,Math.max(1,Math.floor(+e.target.value)||1))-1)};
-$('search').oninput=e=>{term=e.target.value.trim();reset()};
+// Full-site search. Keep the live study deck untouched until the user opens a hit.
+const finder=(()=>{
+ const field=$('search'),box=$('found'),study=$('workspace'),bar=$('findBar');
+ const kinds={all:'全部',recall:'问答',point:'填空',orig:'原创题',imp:'导入题',page:'课件索引'};
+ const kind=x=>x.tag||x.kind, size=12;
+ const index=new WeakMap(), aliases={alpha:'α',beta:'β',gamma:'γ',delta:'δ',theta:'θ',omega:'ω'};
+ const fold=t=>String(t??'').normalize('NFKC').toLowerCase()
+   .replace(/alpha|beta|gamma|delta|theta|omega/g,k=>aliases[k])
+   .replace(/[\s\p{P}\u200b−]+/gu,'');
+ const words=t=>[...new Set(t.trim().split(/\s+/).map(fold).filter(Boolean))];
+ let origin=null,query='',tokens=[],scope='all',tab='all',limit=size,hits=[],shown=[],composing=false,scroll=0;
+ function fields(x){
+  if(index.has(x))return index.get(x);
+  const page=x.pdfPage||x.page,chapter=catalog[x.c];
+  const a=[x.q||x.t,x.t,...(x.o||[]),x.e,x.raw,x.hint,x.unit,chapter.n,vol[chapter.v],
+    page?'PDF第'+page+'页':'',x.slide?'第'+x.slide+'张':'',x.q?.match(/^(?:单选|多选)\s*(\d+)/)?.[1]?.replace(/\d+/,'第$&题')];
+  const values=[...new Set(a.filter(Boolean))].map(s=>({s,key:fold(s)}));
+  const out={values,full:values.map(v=>v.key).join('\n')};
+  index.set(x,out);return out
+ }
+ function ranked(pool){
+  if(!tokens.length)return [];
+  const match=[],phrase=tokens.join('');
+  for(const x of pool){
+   const {values,full}=fields(x);
+   if(!tokens.every(t=>full.includes(t)))continue;
+   const title=values[0].key;
+   const rank=(title===phrase?0:title.includes(phrase)?1:tokens.every(t=>title.includes(t))?2:
+     title.includes(tokens[0])?3:values.some(f=>f.key.includes(phrase))?4:5)+(x.tag==='page'?7:0);
+   match.push({x,rank})
+  }
+  return match.sort((a,b)=>a.rank-b.rank).map(r=>r.x)
+ }
+ // Map normalized offsets back to the source so that highlights preserve formulas.
+ function excerpt(s,cap){
+  const raw=String(s),map=[],ends=[];
+  let flat='';
+  for(let i=0;i<raw.length;){
+   const ch=String.fromCodePoint(raw.codePointAt(i)),key=fold(ch);
+   for(let j=0;j<key.length;j++){map.push(i);ends.push(i+ch.length)}
+   flat+=key;i+=ch.length;
+  }
+  const spans=[];
+  for(const word of tokens){
+   let at=flat.indexOf(word);
+   while(at>=0&&spans.length<80){spans.push([map[at],ends[at+word.length-1]]);at=flat.indexOf(word,at+word.length)}
+  }
+  spans.sort((a,b)=>a[0]-b[0]);
+  let start=cap?Math.max(0,(spans[0]?.[0]||0)-24):0,end=cap?Math.min(raw.length,start+cap):raw.length;
+  let html=start?'…':'',i=start;
+  for(const [a,b] of spans){
+   if(a>=end||b<=i)continue;
+   html+=esc(raw.slice(i,a))+'<mark>'+esc(raw.slice(Math.max(a,i),Math.min(b,end)))+'</mark>';
+   i=Math.min(b,end)
+  }
+  return html+esc(raw.slice(i,end))+(end<raw.length?'…':'')
+ }
+ function row(x,i){
+  const title=cardName(x),extra=tokens.filter(w=>!fold(title).includes(w));
+  const ctx=extra.length?fields(x).values.find(f=>extra.some(w=>f.key.includes(w)))?.s:null;
+  const meta=kinds[kind(x)]+' · '+catalog[x.c].n;
+  return '<button class="hit" type="button" data-find="open" data-i="'+i+'"><small>'+esc(meta)+'</small><strong>'+excerpt(title,140)+'</strong>'+
+   (ctx&&ctx!==catalog[x.c].n?'<span>'+excerpt(ctx,104)+'</span>':'')+'</button>'
+ }
+ const control=(a,l,on=false,k='')=>'<button type="button" data-find="'+a+'" data-k="'+k+'"'+(on?' class="sel"':'')+'>'+l+'</button>';
+ function render(){
+  const pool=scope==='all'?all:origin.deck;
+  hits=ranked(pool);
+  const counts={all:hits.length};for(const x of hits)counts[kind(x)]=(counts[kind(x)]||0)+1;
+  shown=tab==='all'?hits:hits.filter(x=>kind(x)===tab);
+  const switcher=Object.entries(kinds).filter(([k])=>counts[k]||k===tab).map(([k,l])=>control('tab',l+' <b>'+(counts[k]||0)+'</b>',k===tab,k)).join('');
+  const loc=origin.c>=0?catalog[origin.c].n:origin.v?vol[origin.v]:'';
+  box.innerHTML='<div class="between"><h2>搜索结果</h2>'+control('close','退出搜索')+'</div>'+
+   '<div class="types">'+control('scope','全站',scope==='all','all')+control('scope','当前范围',scope==='local','local')+'</div>'+
+   (scope==='local'?'<p class="findHelp">'+esc([modes[origin.mode],loc,origin.unit].filter(Boolean).join(' · '))+'</p>':'')+
+   (hits.length?'<div class="types">'+switcher+'</div>':'')+
+   '<div class="between"><small role="status">找到 '+shown.length+' 条结果</small>'+(scope==='local'&&shown.length?control('use',origin.mode===6?'筛选管理列表':'按结果复习'):'')+'</div>'+
+   (shown.length?'<div class="hits">'+shown.slice(0,limit).map(row).join('')+'</div>'+
+    (shown.length>limit?control('more','显示更多（还有 '+(shown.length-limit)+' 条）'):''):
+    '<div class="box findEmpty"><h3>没有匹配的内容</h3><p>试试缩短关键词，或用空格隔开多个词。</p>'+
+    (scope==='local'?control('scope','在全站搜索',false,'all'):control('clear','重新输入'))+'</div>');
+ }
+ function remember(){
+  origin={mode,v,c,unit,type,statusFilter,random,deck,pos,flipped,pick,selected:[...selected],y:window.scrollY};
+  scope='all';tab='all';limit=size
+ }
+ function list(back=false){
+  if(!origin)remember();
+  if(!back){tab='all';limit=size}
+  query=field.value.trim();tokens=words(query);
+  bar.hidden=true;study.hidden=true;box.hidden=false;
+  render();window.scrollTo(0,back?scroll:0)
+ }
+ function restore(){
+  if(!origin)return;
+  ({mode,v,c,unit,type,statusFilter,random,deck,pos,flipped,pick}=origin);
+  selected.clear();origin.selected.forEach(i=>selected.add(i));
+ }
+ function stop(resume=false){
+  if(!origin)return;
+  const y=origin.y;
+  if(resume)restore();
+  origin=null;field.value=term=query='';tokens=[];hits=[];shown=[];
+  bar.hidden=box.hidden=true;study.hidden=false;box.replaceChildren();
+  if(resume){
+   const old=deck[pos];
+   if(mode===1||mode===5||statusFilter){
+    const active=new Set(base().filter(x=>(!unit||(x.unit||x.t)===unit)&&(!statusFilter||!!state.marked[x.id]===(statusFilter==='done'))));
+    deck=deck.filter(x=>active.has(x));
+    if(!active.has(old)){selected.clear();pick=-1;flipped=false}
+    pos=Math.max(0,deck.includes(old)?deck.indexOf(old):Math.min(pos,deck.length-1));
+   }
+   filters();draw();window.scrollTo(0,y)
+  }
+ }
+ function open(i,use=false){
+  const target=shown[i];if(!target)return;
+  scroll=window.scrollY;restore();
+  if(use){
+   deck=shown.slice();
+   if(mode===2&&type==='all')deck=uniquePrompts(deck);
+  }else{
+   const k=kind(target);
+   mode=k==='imp'?4:k==='orig'?3:0;type='all';v=0;c=-1;unit=statusFilter='';
+   deck=shown.filter(x=>kind(x)===k)
+  }
+  random=false;term=query;pos=deck.indexOf(target);flipped=false;pick=-1;selected.clear();
+  box.hidden=true;study.hidden=bar.hidden=false;
+  bar.innerHTML=control('back','‹ 返回搜索结果')+control('close','退出搜索');
+  filters();draw();window.scrollTo(0,0)
+ }
+ function input(){
+  if(composing)return;
+  if(!field.value.trim()){stop(true);return}
+  if(!box.hidden&&field.value.trim()===query)return;
+  list()
+ }
+ field.addEventListener('compositionstart',()=>{composing=true});
+ field.addEventListener('compositionend',()=>{composing=false;input()});
+ field.oninput=e=>{if(!e.isComposing)input()};
+ field.form.onsubmit=e=>{
+  e.preventDefault();if(composing)return;
+  if(!field.value.trim()){field.focus();msg('输入关键词，多个词用空格隔开');return}
+  if(!origin||bar.hidden===false||field.value.trim()!==query)list();
+  field.blur();window.scrollTo(0,0)
+ };
+ document.addEventListener('keydown',e=>{
+  if(!origin||$('modal').open||e.isComposing||composing)return;
+  if(e.key==='Escape'){e.preventDefault();if(!bar.hidden)list(true);else stop(true);return}
+  if(e.target===field&&e.key==='ArrowDown'){e.preventDefault();box.querySelector('.hit')?.focus()}
+ });
+ function command(e){
+  const b=e.target.closest('[data-find]');if(!b)return;
+  const {find,k,i}=b.dataset;
+  if(find==='open'||find==='use'){open(Number(i||0),find==='use');return}
+  if(find==='close'||find==='clear'){stop(true);if(find==='clear')field.focus();return}
+  if(find==='back'){list(true);return}
+  if(find==='more'){
+   const first=limit;limit+=size;
+   box.querySelector('.hits').insertAdjacentHTML('beforeend',shown.slice(first,limit).map((x,j)=>row(x,first+j)).join(''));
+   if(limit>=shown.length)b.remove();else b.textContent='显示更多（还有 '+(shown.length-limit)+' 条）';
+   box.querySelector('[data-i="'+first+'"]')?.focus({preventScroll:true});return
+  }
+  if(find==='scope'){scope=k;tab='all'}else if(find==='tab')tab=k;
+  limit=size;render()
+ }
+ bar.onclick=box.onclick=command;
+ return {stop,restore,active:()=>!!origin,listing:()=>!box.hidden}
+})();
 document.addEventListener('keydown',e=>{
  if($('modal').open||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.ctrlKey||e.altKey||e.metaKey)return;
  if(e.key==='/'){e.preventDefault();$('search').focus();return}
- if(!deck.length||mode===6)return;
+ if(finder.listing()||!deck.length||mode===6||e.target.closest('#findBar,header'))return;
  if(e.key==='ArrowRight')act('next');if(e.key==='ArrowLeft')act('prev');
  if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();act('flip')}
  if(/^[1-8]$/.test(e.key)&&(mode>=3||mode===1&&deck[pos].o))act('choose:'+(Number(e.key)-1))
@@ -297,7 +466,6 @@ function buildCards(){
   }
  }
  all=[...cards,...points,...pp,...bank];
- for(const x of all)x.search=str([catalog[x.c].n,x.unit,x.t,x.q,x.e,x.raw,x.hint,...(x.o||[])].join(' '));
 }
 function codeFor(s){let h=2166136261;for(const z of s)h=Math.imul(h^z.codePointAt(0),16777619);return (h>>>0).toString(36)}
 function labelFor(x){return x.tag==='recall'?'知识问答':x.tag==='point'?'原句填空':x.tag==='page'?(x.slide?(pack.full?'课件逐页':'小节索引'):'免疫讲义'):'选择题卡'}
@@ -319,6 +487,7 @@ function openScan(x){
  $('modal').classList.add('largeScan')
 }
 function quickNav(){
+ if(finder.active())return '';
  if(mode===4){
   const imported=bank.filter(x=>x.kind==='imp');
   const links=externalTopics.map(([ch,t,label],i)=>{
