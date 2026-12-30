@@ -27,7 +27,7 @@ const shuf=a=>{for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1
 function msg(s){clearTimeout(toastTimer);$('notice').textContent=s;toastTimer=setTimeout(()=>$('notice').textContent='',3400)}
 function save(){try{localStorage.setItem(key,JSON.stringify(state));warning=false;return true}catch{warning=true;msg('浏览器未能保存，请先导出备份。');return false}}
 function data(){
- bank=[...original,...pack.imported,...extraBank.map(x=>({...x,kind:'imp'})),...state.custom].map(x=>({...state.overrides[x.id]||x}));
+ bank=[...original,...pack.imported,...extraBank.map(x=>({...x,kind:'imp'})),...state.custom].map(x=>({...state.overrides[x.id]||x,...(x.studyOnly?{studyOnly:true}:{})}));
  buildCards();
 }
 function helix(){
@@ -100,17 +100,18 @@ function draw(flip=false){
  if(multi&&!done)html+='<small>多选题 · 选完后提交，少选或多选均算错</small>';
  html+=x.o.map((o,i)=>{
    const chosen=selected.has(i),key=keysFor(x).includes(i);
-   const color=done?(key?'right':chosen?'wrong':''):(chosen?'chosen':'');
+   const color=done&&!x.studyOnly?(key?'right':chosen?'wrong':''):(chosen?'chosen':'');
    const tag=done&&multi?(chosen?(key?'已选对':'错选'):key?'漏选':''):'';
    return btn('choose:'+i,'<i>'+letters[i]+'</i><span>'+esc(o)+'</span>'+(tag?'<small>'+tag+'</small>':''),'','choice '+color,done?'disabled':multi?'aria-pressed="'+chosen+'"':'')
  }).join('');
  if(multi&&!done)html+='<div class="between submitRow"><span aria-live="polite">'+(selected.size?'已选 '+codesFor(selected):'尚未选择')+'</span>'+btn('submit','提交答案','check','primary',selected.size?'':'disabled')+'</div>';
- if(pick>=0)html+='<div role="status" class="expl '+(correct?'right':'wrong')+'"><strong>'+(correct?'回答正确':'回答错误，已加入错题本')+(multi?' · 你选了 '+codesFor(selected):'')+' · 正确答案 '+answerCode(x)+'</strong><p>'+esc(x.e)+'</p></div>';
+ if(pick>=0&&x.studyOnly)html+='<div role="status" class="expl"><strong>你选了 '+codesFor(selected)+' · 参考答案 '+answerCode(x)+'（不计分）</strong><p>'+esc(x.e)+'</p></div>';
+ else if(pick>=0)html+='<div role="status" class="expl '+(correct?'right':'wrong')+'"><strong>'+(correct?'回答正确':'回答错误，已加入错题本')+(multi?' · 你选了 '+codesFor(selected):'')+' · 正确答案 '+answerCode(x)+'</strong><p>'+esc(x.e)+'</p></div>';
  html+='<div class="tools">'+(mode===5?btn('resolve','移出错题本','check','link')+'<span class="tag">累计错 '+Number(state.mistakes[x.id])+' 次</span>':'')+(pick>=0?btn('retry','再做一次','flip','link'):'')+btn('edit:'+x.id,'编辑','pen','link')+'</div>'
  }else if(!flipped){
  html=art+top+'<div class="front"><small>'+esc(labelFor(x)+(x.tag?' · '+pageLabel(x):''))+'</small><h2>'+esc(x.q||x.t)+'</h2>'+promptOptions(x)+'</div><div class="between">'+btn('flip',x.tag==='page'?'查看本页内容':'查看答案','flip','flip')+'<small>'+(pos+1)+' / '+deck.length+'</small></div>'
  }else{
- html=top+'<div class="back"><strong>'+esc(x.q||x.t)+'</strong>'+(x.o?'<h2>'+(mode===2?answerCode(x)+' · ':'')+keysFor(x).map(i=>(isMulti(x)?letters[i]+'．':'')+esc(x.o[i])).join('<br>')+'</h2><p>'+esc(x.e)+'</p>':answer(x))+'</div><div class="tools">'+btn('flip','返回正面','flip')+(x.o?btn('practice','做这道题','pen','link'):(x.tag==='page'?'':btn((mode===2?'peek:':'checkpage:')+x.srcId,'看对应页','book','link'))+btn('related','本章练习','pen','link'))+'</div>'
+ html=top+'<div class="back"><strong>'+esc(x.q||x.t)+'</strong>'+(x.o?'<h2>'+(x.studyOnly?'参考答案 · ':'')+(mode===2?answerCode(x)+' · ':'')+keysFor(x).map(i=>(isMulti(x)?letters[i]+'．':'')+esc(x.o[i])).join('<br>')+'</h2><p>'+esc(x.e)+'</p>':answer(x))+'</div><div class="tools">'+btn('flip','返回正面','flip')+(x.o?btn('practice','做这道题','pen','link'):(x.tag==='page'?'':btn((mode===2?'peek:':'checkpage:')+x.srcId,'看对应页','book','link'))+btn('related','本章练习','pen','link'))+'</div>'
  }
  let n=count(deck,state.marked);
  let stats='<div class="stats"><span>已掌握 <b>'+n+'</b> / '+deck.length+'</span><progress value="'+n+'" max="'+deck.length+'"></progress><span>'+pct(n,deck.length)+'</span></div>';
@@ -229,7 +230,7 @@ function act(action){
    if(selected.has(i))selected.delete(i);else selected.add(i);
    if(isMulti(x)){draw();$('panel').querySelector('[data-act="choose:'+i+'"]')?.focus({preventScroll:true});return}
   }else if(!isMulti(x)||!selected.size)return;
-  pick=selected.values().next().value;state.total++;state.seen[x.id]=1;state.last[mode]=x.id;if(matches(x))state.correct++;else state.mistakes[x.id]=(state.mistakes[x.id]||0)+1;save();draw();$('panel').querySelector('.expl')?.scrollIntoView({block:'nearest'});break;}
+  pick=selected.values().next().value;state.seen[x.id]=1;state.last[mode]=x.id;if(!x.studyOnly){state.total++;if(matches(x))state.correct++;else state.mistakes[x.id]=(state.mistakes[x.id]||0)+1}save();draw();$('panel').querySelector('.expl')?.scrollIntoView({block:'nearest'});break;}
  case 'resolve':delete state.mistakes[x.id];save();deck.splice(pos,1);move(deck.length?pos%deck.length:0);draw();break;
  case 'retry':selected.clear();pick=-1;draw();break;
  case 'practice':v=0;c=x.c;change(x.kind==='orig'?3:4);move(deck.findIndex(z=>z.id===x.id));break;
