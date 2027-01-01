@@ -55,13 +55,63 @@ article{border-radius:16px}.question,.answer{padding:16px 18px}footer{padding:12
 #body{font-size:16px;line-height:1.88}#body h3{font-size:17px}#body table,tbody,tr,td{display:block}thead{display:none}td{padding:7px 12px;border:0}td:first-child{background:#eaf2ff}td:not(:first-child):before{content:attr(data-label);display:block;font-size:12px;color:#537293;font-weight:600}
 figure{float:none;margin:12px auto}figure svg{margin:auto}
 .bar{padding-top:9px;padding-bottom:calc(9px + env(safe-area-inset-bottom))}.bar .wrap{padding:0 10px;gap:5px}.bar button{padding:6px 8px;gap:3px;font-size:13px;flex:1;white-space:nowrap}.bar i{display:none}#position{padding:2px;font-size:12px}#mark{flex:1.24}#query{flex-wrap:wrap}#keyword{flex-basis:100%}#scope{max-width:none;flex:1}dialog{padding:16px}input,select{font-size:16px;padding:6px 8px}
-}</style></head>
+}#mockLink{padding:7px 15px;font-size:14px;font-weight:600;color:#1956c6;background:#eaf2ff;border-radius:10px;margin-left:12px;white-space:nowrap}#mockLink:hover{background:#dceafe}
+body.testing>#rail,body.testing>main{display:none}
+#mock{--rail:0px;min-height:100dvh;padding-bottom:98px}
+#mock .wrap{max-width:980px}#mock .flex{flex-wrap:wrap}#mock header .wrap{flex-wrap:nowrap}
+#mock .push{margin-left:auto}#mock .quiet{font-size:14px;color:#5c6e86}#mock a:not(.blue){color:#2259bf;font-size:14px}
+#mock .intro{margin:36px 0 24px}#mock h1{margin-bottom:6px}#mock h2{font-size:22px}
+#mock .papers{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+#mock .paper{padding:24px 22px;display:flex;flex-direction:column;gap:14px}
+#mock .paper h2{margin:0}#mock .tile{font:700 26px/1 "Segoe UI",sans-serif;width:50px;height:52px;display:grid;place-items:center;border-radius:11px;color:#2058c8;background:#e7efff}
+#mock .paper:nth-child(2) .tile{background:#dff6ef;color:#08775d}#mock .paper:last-child .tile{background:#f0eaff;color:#6445b7}
+#mock progress{width:100%;flex:none;display:block;margin:10px 0 4px;height:7px}
+#mock .paper .blue{padding:10px 0;justify-content:center;border-radius:10px;font-size:15px;font-weight:600;margin-top:auto}
+#mock .tips{padding:18px 0;line-height:1.9}
+#mock .work{display:grid;grid-template-columns:minmax(0,1fr) 264px;gap:18px;align-items:start;margin:26px auto}
+#mock .sheet,#mock .summary{padding:24px}#mock .sheet h2{margin:12px 0 20px}
+#mock .option{display:flex;justify-content:flex-start;text-align:left;gap:14px;width:100%;min-height:53px;font-size:16px;margin-top:10px;font-weight:450;padding:11px 14px;line-height:1.55;overflow-wrap:anywhere}
+#mock .option b{width:30px;height:30px;display:grid;place-items:center;border-radius:9px;background:#eef3fa;color:#3b547c;flex:none;font-size:15px}
+#mock .option small{margin-left:auto;flex:none;font-weight:600}#mock button:disabled.option{opacity:1}
+#mock .ok{background:#e6f8f1;border-color:#93d8bf;color:#056747}#mock .bad{background:#fff0f0;border-color:#f3b0ad;color:#ac3232}#mock .option.ok b{background:#0e885e;color:white}#mock .option.bad b{background:#cc4747;color:white}
+#mock .result{scroll-margin-bottom:100px;margin-top:16px;padding:12px 14px;border-radius:10px;font-size:15px;line-height:1.65}#mock .result button{padding:3px 10px;min-height:31px;font-size:13px}
+#mock .map{padding:17px;border-radius:16px}#mock .map h3{font-size:16px}
+#mock .numbers{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin:15px 0}
+#mock .numbers button{padding:0;font-size:13px;min-height:31px;border-radius:7px;font-variant-numeric:tabular-nums}
+#mock .numbers button[aria-current=true]{outline:2px solid #245ad7;outline-offset:1px}
+#mock .score{font-size:42px;color:#245ad7;font-weight:700}#mock .badge{font-size:13px;color:#2356ad;background:#edf3ff;border-radius:6px;padding:4px 9px;font-weight:600}
+#mock .results{margin:18px 0 8px;max-height:58vh;overflow:auto}
+#mock .detail{width:100%;justify-content:space-between;text-align:left;background:#fff;border:none;border-bottom:1px solid #e0e8f1;border-radius:0;padding:10px 5px}
+#mock .detail span:last-child{white-space:nowrap;font-size:13px}#mock .correct{color:#087755}#mock .incorrect{color:#b33138}
+#mock .bar .wrap{justify-content:space-between}#mock .bar{z-index:3}#mock .sheet .quiet{font-size:13px}
+#mock .feedback{font-weight:550;padding:9px 0;min-height:42px;line-height:1.5;font-size:14px}
+#mock .mapToggle,#mock .map .closemap{display:none}
+#mock .warning{color:#a13131;background:#fff2ec;padding:12px}
+@media(max-width:880px){
+ #mock .work{display:block;margin:18px auto}#mock .mapToggle,#mock .map .closemap{display:flex}
+ #mock .map{display:none}#mock .map.show{display:block;position:fixed;inset:6vh 5vw auto;max-height:88dvh;overflow:auto;box-shadow:0 0 0 100vmax #14253f99;z-index:5;margin:auto;max-width:480px}
+ #mock .numbers{grid-template-columns:repeat(8,minmax(0,1fr))}#mock .numbers button{min-height:34px}
+ #mock .paper{padding:18px 14px}
+}
+@media(max-width:720px){
+ #mockLink{margin:0 0 0 auto;padding:7px 10px}#chapters{margin-left:0}
+ #mock .papers{grid-template-columns:1fr;gap:13px}#mock .paper{padding:16px 18px;gap:10px}#mock .intro{margin:20px 0 16px}
+ #mock .tile{height:38px;width:38px;font-size:21px}#mock .sheet,#mock .summary{padding:16px}
+ #mock .option{gap:10px;padding:10px;font-size:15px}#mock h2{font-size:19px}
+ #mock .numbers{grid-template-columns:repeat(7,minmax(0,1fr))}#mock .map{padding:12px}
+ #mock .bar button{flex:auto;padding:5px 6px}#mock .bar .wrap{gap:5px;flex-wrap:nowrap}
+ #mock .detail{display:block}#mock .detail span{display:block}#mock .detail span:last-child{margin-top:4px}
+ #mock .quiet{font-size:13px}#mock header .wrap{gap:6px}#mock .feedback{font-size:13px}
+}
+@media(max-width:390px){header #chapters i,header #find i{display:none}#mock .numbers{gap:5px}#mock header .wrap{padding:0 10px}}
+
+</style></head>
 <body>
 <aside id="rail"><a href="./" class="logo"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#326ce6"/><path d="M4 19H11L15 9L21 28L25 16H32" stroke="white" fill="none" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>知脉 <small>MED RECALL</small></a>
 <div class="railtitle">考纲目录 <span>18 讲</span></div><nav id="list" aria-label="全部章节"></nav>
 <div class="total"><div>已掌握 <b id="count"></b></div><progress id="overall" max="300" value="0"></progress><small id="status">进度保存在本机</small></div></aside>
 <main>
-<header><div class="wrap flex"><a href="./" class="back"><i data-i="left"></i>返回首页</a><strong>考纲</strong>
+<header><div class="wrap flex"><a href="./" class="back"><i data-i="left"></i>返回首页</a><strong>考纲</strong><a href="#mock" id="mockLink">模拟卷</a>
 <button class="mobile" id="chapters"><i data-i="list"></i>章节</button>
 <button id="find"><i data-i="search"></i><span>搜索</span><span class="wide">知识点或答案</span><kbd>/</kbd></button></div></header>
 <div class="wrap">
@@ -432,6 +482,7 @@ const locate=id=>pages.findIndex(x=>x.id===id);
 let pos=0,visible=true;
 $('test').checked=!!state.test;
 function persist(){
+ state.last=pages[pos].id;
  try{localStorage.setItem(key,JSON.stringify({last:pages[pos].id,done:[...done],saved:[...saved],test:$('test').checked}))}
  catch{$('status').textContent='本机存储不可用';$('inchapter').title='本机存储不可用'}
 }
@@ -490,6 +541,7 @@ function go(n,fromHash=false){
  reveal(!$('test').checked);marks();window.scrollTo(0,0);
 }
 function readHash(){
+ if(/^#mock(?:-[ABC])?$/.test(location.hash))return;
  const m=location.hash.match(/^#L(\d+)(?:-(\d+))?$/i);
  let n=m?locate('L'+m[1]+'-'+(m[2]||1)):locate(state.last);
  go(Math.max(n,0),true);
@@ -540,16 +592,17 @@ function search(){
  results.innerHTML=matches.join('');results.scrollTop=0;
 }
 document.addEventListener('keydown',e=>{
- if(pop.open||e.ctrlKey||e.altKey||e.metaKey||e.target.matches('input,select,textarea'))return;
+ if(document.body.classList.contains("testing")||pop.open||e.ctrlKey||e.altKey||e.metaKey||e.target.matches('input,select,textarea'))return;
  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();go(pos+(e.key==='ArrowRight'?1:-1))}
  if(e.key===' '&&!e.target.closest('button,a')){e.preventDefault();reveal(!visible)}
  if(e.key==='/'){e.preventDefault();openMenu('搜索考纲')}
 });
 let touch;
-document.addEventListener('touchstart',e=>{touch=!pop.open&&e.touches.length===1?e.touches[0]:null},{passive:true});
+document.addEventListener('touchstart',e=>{touch=!document.body.classList.contains("testing")&&!pop.open&&e.touches.length===1?e.touches[0]:null},{passive:true});
 document.addEventListener('touchend',e=>{
  if(!touch||pop.open||getSelection()?.toString())return;
  const dx=e.changedTouches[0].clientX-touch.clientX,dy=e.changedTouches[0].clientY-touch.clientY;
  if(Math.abs(dx)>75&&Math.abs(dx)>2*Math.abs(dy)&&touch.clientX>24&&touch.clientX<innerWidth-24)go(pos+(dx<0?1:-1));touch=null;
 },{passive:true});
-readHash();</script></body></html>
+readHash();</script><section id="mock" aria-label="考纲模拟卷" hidden></section>
+<script src="mock-bank.js?v=1"></script><script src="mock.js?v=1"></script></body></html>
